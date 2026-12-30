@@ -1,0 +1,8 @@
+/* the play-along lane on a phone: nothing sticks out, the lane fits, and it moves */
+module.exports={progress:require('./_ready')({level:1,course:{welcome:1,'c-Em':1,'c-Am':1,'c-E':1,'c-A':1,'c-D':1,'c-C':1,'c-G':1,'s-campfire':1}}),limit:60,run:async({ev,shot,log,send,sleep})=>{const ok=(c,m)=>{log((c?'ok ':'FAIL ')+m);if(!c)throw new Error(m);};
+  await send('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:2,mobile:true});await sleep(500);
+  for(const id of ['s-saints','twinkle','bday','silent']){await ev("pickSong('"+id+"','chords');zz(300)");const r=await ev("({w:cv.clientWidth,bw:cv.width,over:document.querySelector('#tab-play').scrollWidth-document.querySelector('#tab-play').clientWidth,pat:$('patSel').value,key:song.key,asked:[...new Set(adapted(song).map(c=>c.sym))]})");r.wide=await ev("[...document.querySelectorAll('#tab-play *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>innerWidth-12&&!e.closest('#score')).map(e=>(e.id||e.className||e.tagName)+' '+Math.round(e.getBoundingClientRect().right)).slice(0,6)");log(id,r);ok(r.over<=1&&r.w>200&&r.w<376,id+' fits');}
+  await ev("pickSong('s-saints','chords');startGame();$('cv').scrollIntoView({block:'end'});zz(6500)");await shot('phone');const a=await ev('run.vt');await ev('zz(400)');ok(await ev('run.vt')>a,'it moves');await ev('stopGame()');
+  await ev("pickSong('bday','chords');startGame();$('cv').scrollIntoView({block:'center'});zz(5200)");await shot('waltz');await ev('stopGame()');
+  await ev("pickSong('s-rising','chords');$('patSel').value='fingers3';$('patSel').onchange();startGame();$('cv').scrollIntoView({block:'center'});zz(6000)");await shot('fingers');await ev('stopGame()');
+}};

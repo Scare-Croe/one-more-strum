@@ -1,0 +1,12 @@
+/* strums over a real recording: every arrow must sit on a beat of the recording, also for a song saved before the app could find beats */
+const fs=require('fs'),path=require('path');
+module.exports={limit:85,progress:require('./_ready')({course:{welcome:1,'c-Em':1,'c-G':1,'c-C':1,'c-D':1},level:2}),run:async({ev,shot,log})=>{const ok=(c,m)=>{log((c?'ok ':'FAIL ')+m);if(!c)throw new Error(m);};
+  await ev(fs.readFileSync(path.join(__dirname,'..','song.js'),'utf8')+';window.makeSong=makeSong;window.songWav=songWav;1');await ev("showTab('catalog')");
+  await ev("(()=>{const R=[];for(let i=0;i<3;i++)R.push(['G',4],['D',4],['Em',4],['C',4]);const s=window.S=makeSong({bpm:72,prog:R,lead:1.7});const f=new File([songWav(s)],'slow-song.wav',{type:'audio/wav'}),d=new DataTransfer();d.items.add(f);$('lsInput').files=d.files;$('lsInput').onchange({target:$('lsInput')});})()");
+  ok(await ev("waitFor(()=>$('lsSeq'),30000).then(x=>!!x)"),'the song was read');await ev("tap('[data-ls=go]')");ok(await ev("waitFor(()=>!$('lsBar').hidden,4000).then(x=>!!x)"),'saved');
+  const id=await ev("lq.id");const look="(()=>{const r=buildRun(),b=60/72,T=songTimes(song),off=T[0]-r.cnt*r.spb,e=r.strums.map(s=>{const q=(s.t+off-1.7)/b;return Math.abs(q-Math.round(q))*b;}).sort((x,y)=>x-y);return {bpm:song.bpm,chords:song.chords,audio:!!r.audio,strums:r.strums.length,worst:+e[Math.floor(e.length*.95)].toFixed(3),ones:r.items.filter(i=>!i.cont).every(i=>{const b=r.beats.reduce((a,x)=>Math.abs(x.t-i.start)<Math.abs(a.t-i.start)?x:a);return b.pos===0;})};})()";
+  await ev("lsLeave();pickSong('"+id+"','chords');waitFor(()=>realReady,5000)");const a=await ev(look);log(a);ok(Math.abs(a.bpm-72)<=1&&a.audio&&a.worst<.06&&a.ones&&a.strums>=44,'every strum is on a beat of the recording, and every chord starts on 1');
+  await ev("(()=>{const d=store.get(),o=d.custom.find(x=>x.id==='"+id+"');delete d.audioMeta['"+id+"'].beats;o.bpm=108;o.chords=o.chords.replace(/:4/g,':6');store.set(d);const s=SONGS.find(x=>x.id==='"+id+"');Object.assign(s,{bpm:108,chords:o.chords,_p:null,_ad:null});})()");
+  await ev("pickSong('gcd','chords');pickSong('"+id+"','chords');waitFor(()=>((store.get().audioMeta['"+id+"']||{}).beats),15000)");const b=await ev(look);log(b);ok(Math.abs(b.bpm-72)<=1&&b.worst<.06&&/G:4 D:4/.test(b.chords),'an older song with the wrong tempo repairs itself');
+  await ev("startGame();zz(7000)");await shot('rec');await ev("stopGame()");
+}};

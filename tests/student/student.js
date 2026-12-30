@@ -23,6 +23,6 @@ setTimeout(()=>{console.log('['+name+'] TIMEOUT');end(2);},(sc.limit||85)*1000);
   await send('Page.enable');await send('Runtime.enable');
   const guitar=()=>ev(fs.readFileSync(path.join(__dirname,'guitar.js'),'utf8')+';1');
   if(sc.progress){await go('/app?p=st');await guitar();}
-  try{await sc.run({ev,shot,log,go,guitar,sleep});const er=await ev('window.vg?vg.errs:[]');if(er.length){log('PAGE ERRORS',er);code=1;}}catch(e){log('STUCK: '+e.message.slice(0,400));try{await shot('stuck');}catch(_){}code=1;}
+  try{await sc.run({ev,shot,log,go,guitar,sleep,send});const er=await ev('window.vg?vg.errs:[]');if(er.length){log('PAGE ERRORS',er);code=1;}}catch(e){log('STUCK: '+e.message.slice(0,400));try{await shot('stuck');}catch(_){}code=1;}
   end(code);
 })();
