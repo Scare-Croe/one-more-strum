@@ -1,0 +1,5 @@
+/* plucking again while the last note still rings, and talking in the room */
+module.exports={limit:75,progress:require('./_ready')({course:{welcome:'x'},basics:{strings:1,frets:1,tune:1}}),run:async({ev,shot,log})=>{await ev('enableMic()');await ev("showTab('lessons');goNextStep()");await ev('zz(800)');
+  log('talking',await ev("(async()=>{const o=[];for(let j=0;j<3;j++)for(let i=0;i<5;i++){if(!i)vg.talk(ctx.currentTime+.1,5,.3+.2*j);await zz(1000);o.push(fn.i+' '+$('fnMsg').textContent.slice(0,60));}return [...new Set(o)];})()"));
+  log('ringing',await ev("(async()=>{let n=0;const t=performance.now();while(fn.i<5&&performance.now()-t<40000){const T=FIRST_NOTES[fn.i],i0=fn.i;vg.pluck(5-T.s,T.f,ctx.currentTime+.03,.6);n++;const m0=$('fnMsg').textContent;await waitFor(()=>fn.i!==i0,2600);if(fn.i===i0)(window.ms=window.ms||[]).push(i0+$('fnMsg').textContent.slice(0,50));}return 'plucks '+n+' at '+fn.i+' in '+Math.round((performance.now()-t)/1000)+'s '+JSON.stringify(window.ms);})()"));
+}};

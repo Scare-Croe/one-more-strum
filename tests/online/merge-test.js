@@ -1,0 +1,21 @@
+/* node tests/online/merge-test.js : two devices saved the same player; nobody's practice may be lost or counted twice */
+const {paMerge:m}=require('../../online/merge.js');let bad=0;
+const is=(what,got,want)=>{const ok=JSON.stringify(got)===JSON.stringify(want);if(!ok)bad++;console.log((ok?'ok   ':'FAIL ')+what+(ok?'':'\n   got  '+JSON.stringify(got)+'\n   want '+JSON.stringify(want)));};
+is('XP earned on both adds up',m({xp:100},{xp:130},{xp:150}),{xp:180});
+is('only this device changed',m({xp:100,level:1},{xp:130,level:1},{xp:100,level:1}),{xp:130,level:1});
+is('only the other device changed',m({xp:100},{xp:100},{xp:150}),{xp:150});
+is('the same save twice is not counted twice',m({xp:100},{xp:130},{xp:130}),{xp:130});
+is('lessons from both are kept',m({course:{a:1}},{course:{a:1,b:1}},{course:{a:1,c:1}}),{course:{a:1,c:1,b:1}});
+is('best scores: the better one',m({songs:{s:{stars:1,acc:.4,bestStreak:5}}},{songs:{s:{stars:2,acc:.7,bestStreak:9}}},{songs:{s:{stars:3,acc:.6,bestStreak:20}}}),{songs:{s:{stars:3,acc:.7,bestStreak:20}}});
+is('plays per day add up',m({plays:{d:2}},{plays:{d:3}},{plays:{d:5,e:1}}),{plays:{d:6,e:1}});
+is('first plays of a new day add up',m({},{plays:{d:3}},{plays:{d:2}}),{plays:{d:5}});
+is('changes: best and tries',m({changes:{x:{best:10,last:10,tries:1,day:'2026-01-01'}}},{changes:{x:{best:14,last:14,tries:3,day:'2026-01-02'}}},{changes:{x:{best:20,last:20,tries:2,day:'2026-01-03'}}}),{changes:{x:{best:20,last:14,tries:4,day:'2026-01-03'}}});
+is('songs made on both are kept',m({custom:[{id:'a',t:1}]},{custom:[{id:'a',t:1},{id:'b'}]},{custom:[{id:'a',t:2},{id:'c'}]}).custom,[{id:'a',t:2},{id:'c'},{id:'b'}]);
+is('a song deleted here stays deleted',m({custom:[{id:'a'},{id:'z'}]},{custom:[{id:'z'}]},{custom:[{id:'a'},{id:'z'},{id:'c'}]}).custom,[{id:'z'},{id:'c'}]);
+is('a set list: adds and removals',m({setlist:['a','b']},{setlist:['b','c']},{setlist:['a','b','d']}).setlist,['b','d','c']);
+is('today: ticks from both',m({today:{day:'2026-01-02',plan:[1,2],done:[false,false]}},{today:{day:'2026-01-02',plan:[1,2],done:[true,false]}},{today:{day:'2026-01-02',plan:[1,2],done:[false,true]}}).today.done,[true,true]);
+is('today: the newer day',m({today:{day:'2026-01-01'}},{today:{day:'2026-01-02',plan:[1]}},{today:{day:'2026-01-03',plan:[2]}}).today,{day:'2026-01-03',plan:[2]});
+is('a setting changed on both: this device',m({capo:{s:0},level:0},{capo:{s:2},level:1},{capo:{s:5},level:2}),{capo:{s:2},level:1});
+is('key order does not matter',m({a:1,b:2},{b:2,a:1},{a:1,b:3}),{a:1,b:3});
+is('reset elsewhere, a bit more played here',m({xp:100,course:{a:1}},{xp:110,course:{a:1}},{}),{xp:10});
+console.log(bad?bad+' MERGE CHECKS FAILED':'ALL MERGE CHECKS PASSED');process.exit(bad?1:0);

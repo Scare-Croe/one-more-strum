@@ -1,0 +1,12 @@
+module.exports={progress:require('./_ready')(),limit:85,run:async({ev,shot,log})=>{await ev('enableMic()');
+  await ev("showTab('lessons');openLesson('c-Em');lp.step=3;renderPlayer();1");
+  const w=(js,ms)=>ev("(async()=>{lp.tryOk=false;if(!chk.on)startChk('Em',true);await zz(400);"+js+";await zz("+ms+");const r=(lp.tryOk?'PASS ':'')+chkMsgs.Em.slice(0,170);vg.damp(ctx.currentTime);await zz(300);chkMsgs.Em='';return r;})()");
+  log('talking:',await w("vg.talk(ctx.currentTime,4,.5)",4500));
+  log('slow uneven strum:',await w("vg.slow('Em',ctx.currentTime+.05,{gap:.07})",4200));
+  log('very quiet strum:',await w("vg.slow('Em',ctx.currentTime+.05,{gap:.02,vol:.06})",4200));
+  log('three dead strings:',await w("vg.slow('Em',ctx.currentTime+.05,{mute:[1,2,3]})",7500));
+  log('only open strings:',await w("vg.strum('000000',ctx.currentTime+.05,{})",7500));
+  log('all dead:',await w("vg.slow('Em',ctx.currentTime+.05,{mute:[0,1,2,3,4,5]})",5000));
+  log('scraping plucks:',await w("vg.pluck(1,2,ctx.currentTime+.1,.5);vg.pluck(3,0,ctx.currentTime+1.1,.5)",6500));
+  await ev("vg.bleedOn(.5)");log('HEAR IT leaking into the mic:',await w("tap('[data-lp=hear]')",4500));
+}};

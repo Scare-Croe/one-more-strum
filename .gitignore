@@ -1,0 +1,22 @@
+# the ready-to-use Node program for the desktop version (100 MB; install Node or copy the folder in)
+/node/
+# made by build.js
+/dist/
+# old copies and Windows shortcuts (shortcuts contain this computer's folder names)
+*.bak
+*.bak-*/
+*.lnk
+# private: settings, keys, players, songs and recordings
+.claude/
+.env*
+/PlayAlong data/
+playalong-*.json
+one-more-strum-*.json
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.ogg
+supabase/.temp/
+supabase/.branches/
+playalong.ico
