@@ -2,7 +2,10 @@
    the real service that online/cloud.js uses, including "an account only ever sees its own rows". ctl switches faults on. */
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const users={'a@test.invalid':{id:crypto.randomUUID(),password:'pretend-a'},'b@test.invalid':{id:crypto.randomUUID(),password:'pretend-b'}};
-const db={strum_players:[],strum_files:[]},objects=new Map(),PK={strum_players:['owner','id'],strum_files:['owner','player','id']};
+const db={strum_players:[],strum_files:[],strum_members:[]},objects=new Map(),PK={strum_players:['owner','id'],strum_files:['owner','player','id']};
+const member=(email,x)=>db.strum_members.push({user_id:users[email].id,email,name:'',status:'waiting',admin:false,asked_at:new Date().toISOString(),...x});
+member('a@test.invalid',{name:'Ann',status:'approved',admin:true});member('b@test.invalid',{name:'Bob',status:'approved'});
+const mine=id=>db.strum_members.find(m=>m.user_id===id)||{};
 const access=new Map(),refresh=new Map(),ctl={down:false,dropPatch:0,log:[],mail:[]};
 const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
 function grant(email,ttl){const u=users[email],at=b64({alg:'none'})+'.'+b64({sub:u.id,email,role:'authenticated',n:crypto.randomUUID()})+'.x',rt=crypto.randomUUID();access.set(at,u.id);refresh.set(rt,email);return {access_token:at,refresh_token:rt,token_type:'bearer',expires_in:ttl||ctl.ttl||3600,user:{id:u.id,email}};}
@@ -20,6 +23,7 @@ function filter(list,q,owner){
   return l;
 }
 const view=(l,q)=>{const s=q.get('select');return !s?l:l.map(r=>Object.fromEntries(s.split(',').map(c=>{const [a,e]=c.includes(':')?c.split(':'):[c.split('->').pop(),c];if(!e.includes('->')&&!(e in r))throw new Error('no column '+e);return [a,jpath(r,e)];})));};
+/* the same lock as the real database: an account that is not approved sees and saves nothing */
 const COLS={strum_players:{emoji:'🎸',progress:{},version:0,last_save:null,deleted_at:null,created:0},strum_files:{type:'',buf:false,size:0}};
 function supabase(q,r){
   const ch=[];q.on('data',c=>ch.push(c));q.on('error',()=>{});q.on('end',()=>{
@@ -34,11 +38,18 @@ function supabase(q,r){
       if(p==='/auth/v1/token'){const b=J();
         if(u.searchParams.get('grant_type')==='password'){const x=users[b.email];return x&&x.password===b.password?send(200,grant(b.email)):send(400,{error_code:'invalid_credentials',msg:'Invalid login credentials'});}
         const e=refresh.get(b.refresh_token);if(!e)return send(400,{error_code:'refresh_token_not_found',msg:'Invalid Refresh Token'});refresh.delete(b.refresh_token);return send(200,grant(e));}
+      if(p==='/auth/v1/signup'){const b=J();if(ctl.closed)return send(422,{error_code:'signup_disabled',msg:'Signups not allowed for this instance'});if(users[b.email])return send(422,{error_code:'user_already_exists',msg:'User already registered'});users[b.email]={id:crypto.randomUUID(),password:b.password};member(b.email,{name:(b.data||{}).name||''});return send(200,grant(b.email));}
       if(p==='/auth/v1/recover'){ctl.mail.push(J().email);return send(200,{});}
       if(!me)return p.startsWith('/storage')?send(400,{statusCode:'403',error:'Unauthorized',message:'jwt expired'}):send(401,{code:'PGRST303',message:'JWT expired'});
       if(p==='/auth/v1/user'&&q.method==='PUT'){Object.values(users).find(x=>x.id===me).password=J().password;return send(200,{});}
       if(p==='/auth/v1/logout'){access.delete(at);return send(204);}
       let m;
+      if(p==='/rest/v1/rpc/strum_decide'){const b=J(),w=mine(b.who);if(!mine(me).admin||w.admin)return send(403,{code:'42501',message:'only the administrator can do this'});
+        if(b.what==='delete'){if(db.strum_players.some(x=>x.owner===b.who))return send(409,{code:'23503',message:'this account has saved practice'});if(w.status==='declined'){db.strum_members=db.strum_members.filter(x=>x!==w);delete users[w.email];}}else w.status=b.what;return send(204);}
+      if(p==='/rest/v1/strum_members'){if(q.method!=='GET')return send(403,{code:'42501',message:'permission denied'});const l=db.strum_members.filter(x=>mine(me).admin||x.user_id===me).map(x=>({...x,owner:me}));return send(200,view(filter(l,u.searchParams,me),u.searchParams));}
+      const locked=mine(me).status!=='approved';
+      if(locked&&p.startsWith('/storage'))return send(400,{statusCode:'403',message:'row level security'});
+      if(locked){if(q.method==='POST')return send(403,{code:'42501',message:'row level security'});return send(200,[]);}
       if(m=p.match(/^\/rest\/v1\/(strum_\w+)$/)){
         const T=m[1],Q=u.searchParams;
         if(q.method==='GET'){let l=filter(db[T],Q,me);const o=(Q.get('order')||'').split('.');if(o[0])l=[...l].sort((a,b)=>(a[o[0]]>b[o[0]]?1:-1)*(o[1]==='desc'?-1:1));if(Q.get('limit'))l=l.slice(0,+Q.get('limit'));return send(200,view(l,Q));}

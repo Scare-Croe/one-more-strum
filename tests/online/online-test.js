@@ -90,6 +90,32 @@ const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',c=>b+=c)
   const bob=await device();await bob.go('/');await bob.signIn('b@test.invalid','pretend-b');ok('another account sees none of these players',await bob.until("!document.getElementById('paGate')&&document.querySelectorAll('.player').length===0&&!document.getElementById('addBox').hidden"));
   await bob.go('/app?p='+sam);ok('not even with the exact address',await bob.until("location.pathname==='"+BASE+"/'&&document.querySelectorAll('.player').length===0"));
 
+  /* somebody new asks to join, the administrator answers */
+  const cat=await device(),people="document.querySelector('#paPeople')",list=()=>one.ev(people+".innerText");
+  await cat.go('/');await cat.until("!!document.getElementById('paJ')");await cat.ev("paJ.click();1");ok('a newcomer can ask to join',await cat.until("!!document.getElementById('paN')"));await cat.shot('a1-join');
+  const ask=(e)=>cat.ev("paN.value='Cat <b>x</b>';paE.value="+JSON.stringify(e)+";paP.value='pretend-c';paGo.click();1");
+  await ask('b@test.invalid');ok('an email that is taken: says so',await cat.until("/already has an account/.test(document.querySelector('#paGate .bad').textContent)"));
+  ctl.closed=true;await ask('c@test.invalid');ok('sign-ups closed: says so',await cat.until("/Nobody new can join/.test(document.querySelector('#paGate .bad').textContent)"));ctl.closed=false;
+  await ask('c@test.invalid');ok('then they wait',await cat.until("/You are on the list/.test(document.body.innerText)&&document.getElementById('grid').innerHTML===''"));await cat.shot('a2-waiting');
+  ok('while waiting the database refuses everything',await cat.ev("(async()=>{const s=JSON.parse(localStorage.getItem('pa-session'));const r=await fetch(PA_CLOUD.url+'/rest/v1/strum_players',{method:'POST',headers:{apikey:PA_CLOUD.key,authorization:'Bearer '+s.at},body:JSON.stringify({id:'px',name:'x'})});return r.status===403;})()"));
+  await cat.go('/app?p='+sam);ok('the app itself stays shut too',await cat.until("/You are on the list/.test(document.body.innerText)&&typeof store==='undefined'"));
+  await cat.ev("paR.click();1");ok('"Check again" answers',await cat.until("/Not yet/.test(document.querySelector('#paGate .bad').textContent)"));
+  await one.go('/app?p='+sam);ok('the administrator is told while playing',await one.until(inApp+"&&/Somebody is waiting to join/.test((document.getElementById('paNote')||{}).textContent||'')"));
+  await one.go('/?pick=1');ok('and sees who is asking',await one.until("/1 person is waiting/.test(("+people+"||{}).innerText||'')"));ok('a name cannot smuggle anything into the page',await one.ev("!"+people+".querySelector('b b')&&/Cat <b>x/.test("+people+".innerText)"));await one.shot('a3-people');
+  await one.size(390,780);await one.shot('a4-people-phone');ok('the list fits a phone',await one.ev("document.documentElement.scrollWidth<=391"));await one.size(1200,850);
+  await bob.go('/?pick=1');ok('somebody who is not the administrator has no such list',await bob.until("/Signed in as b@/.test(document.body.innerText)")&&await bob.ev("!"+people));
+  await one.ev(people+".querySelector('[data-what=approved]').click();1");ok('"Let in" works',await one.until("/Nobody is waiting/.test("+people+".innerText)&&/Can play \\(3\\)/.test("+people+".innerText)"),await list());
+  await cat.ev("paR.click();1");ok('the newcomer gets in without signing in again',await cat.until("location.pathname==='"+BASE+"/'&&!document.getElementById('paGate')&&!document.getElementById('addBox').hidden",9000));
+  await cat.ev("document.getElementById('nm').value='Cat';document.getElementById('go').click()");await cat.until(inApp);await cat.ev(xp(7));await until(()=>row('Cat')&&row('Cat').progress.xp===7);
+  ok('the administrator still does not see their players',await one.ev("fetch('/api/players').then(r=>r.json()).then(l=>!l.some(p=>p.name==='Cat'))"));
+  const off=people+".querySelector('[data-k=a] [data-who=\""+users['c@test.invalid'].id+"\"]')";
+  await one.ev(off+".click();1");await sleep(150);ok('"Turn off" asks once more',db.strum_members.find(x=>x.name.startsWith('Cat')).status==='approved');await one.ev(off+".click();1");await one.until("/Not allowed \\(1\\)/.test("+people+".innerText)");
+  await cat.ev(xp(5));ok('turned off while playing: the app shuts',await cat.until("/not allowed to use/.test(document.body.innerText)&&typeof store==='undefined'",12000));await cat.shot('a5-off');
+  await one.ev(people+".querySelector('[data-what=delete]').click();1");await sleep(150);await one.ev(people+".querySelector('[data-what=delete]').click();1");ok('an account with practice cannot be deleted by accident',await one.until("/has saved practice/.test("+people+".innerText)")&&!!users['c@test.invalid']);
+  await one.ev(people+".querySelector('[data-k=d] [data-what=approved]').click();1");await one.until("!/Not allowed/.test("+people+".innerText)");
+  await cat.ev("paR.click();1");ok('let back in: nothing is lost, not even the last bit',await cat.until("!document.getElementById('paGate')",9000)&&await until(()=>row('Cat').progress.xp===12,9000),(row('Cat')||{progress:{}}).progress.xp);
+  await cat.go('/?pick=1');await cat.until("!!document.getElementById('paOut')");await one.go('/app?p='+sam);await one.until(inApp);
+
   /* export, import */
   await one.downloads(dir);await one.ev("showTab('settings')");await sleep(500);await one.shot('6-settings');
   ok('Settings talks about the account, not a folder',await one.ev("/private account/.test($('setBox').innerText)&&!/folder|computer, so/.test($('setBox').innerText)&&!!$('setOut')"));

@@ -98,12 +98,13 @@ The same app as a private website: sign in, and your players, progress and songs
 - `build.js` makes the website in `dist/` from `playalong.html` and `picker.html` (`node build.js`, nothing to install). It swaps the sentences that are only true for the desktop version and stops if one of them has changed.
 - `online/cloud.js` signs in and answers the app's `/api/...` requests from Supabase, the way `serve.js` does on the desktop. The page only starts once the progress has really loaded. A change is kept in the browser until Supabase confirms it. `online/merge.js` combines the progress when two devices played at the same time.
 - `online/config.json` holds the Supabase address and the **publishable** key. Both are public by design: the row level security rules protect the data. Never put a secret or service key there (the build refuses it).
-- `supabase/migrations/` is the database setup, `supabase/tests/privacy_check.sql` proves on the real database that one account cannot see another's data. Run it after every database change.
+- **Who gets in:** anybody can press "Ask to join" and choose a password, but a new account can do nothing until the administrator presses "Let in" (People, on the "Who is playing?" screen). The administrator can also turn somebody off (their practice is kept) and never sees what others have saved. The lock is in the database (`strum_members`, `strum_ok()`, `strum_decide()`), not in the page. Typed emails are not checked, and nobody is emailed about a request.
+- `supabase/migrations/` is the database setup (run them in order), `supabase/tests/privacy_check.sql` proves on the real database that one account cannot see another's data. Run it after every database change.
 - Tests: `node tests/online/merge-test.js` and `node tests/online/online-test.js` (a pretend Supabase and a real headless Chrome; no internet or account needed).
 
 Putting it online, once:
-1. Supabase: a new project just for this app. Run the migration, then the privacy check.
-2. Supabase, Authentication: turn off public sign-ups, add yourself as a user, and set the Site URL to the website's address (needed for the "forgot my password" email).
+1. Supabase: a new project just for this app. Run the migrations in order, then the privacy check.
+2. Supabase, Authentication: keep public sign-ups off, add yourself as a user, then run `supabase/make_admin.sql` once. Set the Site URL to the website's address (needed for the "forgot my password" email). Then allow new sign-ups and turn "Confirm email" off (the built-in email service only reaches the project's own team, and the administrator approves everybody anyway).
 3. Put the project's address and publishable key in `online/config.json`.
 4. GitHub Pages: in this repo, Settings > Pages > Source: "GitHub Actions". After that every upload to `main` rebuilds the site by itself (`.github/workflows/website.yml`) at <https://scare-croe.github.io/one-more-strum/>. GitHub only does this for free when the repo is public. The code is then readable by anyone; players, progress and songs are not in it.
 

@@ -48,6 +48,11 @@ async function req(path,o,again){
 const rows=async(path,o)=>(await req('/rest/v1/'+path,o)).json();
 const write=(path,method,body,extra)=>rows(path,Object.assign({method,headers:{'content-type':'application/json',prefer:'return=representation'+(method==='POST'&&/on_conflict/.test(path)?',resolution=merge-duplicates':'')},body:body===undefined?undefined:JSON.stringify(body)},extra));
 
+/* ---------- who may play ----------
+   Anybody can ask to join; the administrator says yes. The database enforces this (supabase/migrations/..._approval.sql): these screens only explain it. */
+let me=null;
+const getMe=async()=>me=(await rows('strum_members?user_id=eq.'+enc(session().uid)+'&select=name,status,admin'))[0]||{status:'declined'};
+
 /* ---------- saving progress ----------
    Every change is first written to this browser (a "slot"), then sent. The slot is only thrown away once Supabase has confirmed it.
    Each save carries the version it was based on: if another device saved in between, both are merged instead of one winning. */
@@ -88,7 +93,9 @@ async function send(){
     try{done=await putRow(cur.pid,cur.v,id,data);}catch(e){if(!e.net)cur.unsure=null;writeSlot();throw e;}
     cur.unsure=null;
     if(done.length){cur.v++;cur.base=data;if(cur.want===data)cur.want=null;writeSlot();continue;}
-    const now=await getRow(cur.pid);if(!now){cur.want=null;writeSlot();throw fail('this player is gone',{gone:true});}
+    const now=await getRow(cur.pid);
+    if(!now&&(await getMe()).status!=='approved'){leaving=true;location.reload();throw fail('no longer approved',{gone:true});}  // the unsent practice stays in this browser, in case they are let back in
+    if(!now){cur.want=null;writeSlot();throw fail('this player is gone',{gone:true});}
     if(now.last_save===id){cur.v=now.version;cur.base=data;if(cur.want===data)cur.want=null;writeSlot();continue;}
     const latest=cur.want,both=paMerge(cur.base,latest,now.progress);
     if(hooks)hooks.set(paMerge(latest,hooks.get(),both));
@@ -261,10 +268,11 @@ const css=document.createElement('style');css.textContent=`
 #paGate h1{all:unset;display:block;color:var(--ink);margin:0 0 4px;font:700 34px/1.1 Bahnschrift,"Segoe UI",system-ui,sans-serif}#paGate p{margin:6px 0;color:var(--mute)}#paGate .bad{color:var(--bad);font-weight:600;min-height:1.5em}
 #paGate label{display:block;margin:14px 0 4px;font-weight:600}#paGate input[type=email],#paGate input[type=password],#paGate input[type=text]{font:inherit;width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
 #paGate .see{font-weight:400;margin:8px 0;display:flex;gap:8px;align-items:center}#paGate button{font:inherit;font-weight:600;padding:12px 18px;border-radius:9px;border:1px solid var(--acc);background:var(--acc);color:var(--on);cursor:pointer;width:100%;margin-top:10px}
-#paGate button.link{background:none;border:0;color:var(--acc);text-decoration:underline;padding:8px}#paGate button[disabled]{opacity:.6;cursor:default}#paGate :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#paGate button.link{background:none;border:0;color:var(--acc);text-decoration:underline;padding:8px}#paGate .new{text-align:center;border-top:1px solid var(--line);margin-top:14px;padding-top:12px}#paGate .new button{display:inline;width:auto;margin:0;padding:4px}#paGate button[disabled]{opacity:.6;cursor:default}#paGate :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #paNote{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:99999;max-width:min(560px,calc(100vw - 32px));background:#18211f;color:#fff;padding:12px 16px;border-radius:10px;font:16px/1.45 "Segoe UI",system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);display:flex;gap:12px;align-items:center}
 #paNote button{font:inherit;background:none;border:1px solid #7f8d88;color:#fff;border-radius:7px;padding:4px 10px;cursor:pointer}
-#paBar{margin-top:26px;font-size:15px}#paBar button{font:inherit}`;document.head.appendChild(css);
+#paBar{margin-top:26px;font-size:15px}#paBar button{font:inherit}
+#paPeople .who{padding:10px 0;border-bottom:1px solid var(--line)}#paPeople .nm{flex:1 1 240px;overflow-wrap:anywhere}#paPeople .nm .mute{display:block;font-size:14px}#paPeople details{margin-top:14px}#paPeople summary{cursor:pointer;font-weight:600}#paPeople .err{color:var(--bad);margin:8px 0 0}`;document.head.appendChild(css);
 function gate(html){let g=document.getElementById('paGate');if(html==null){if(g)g.remove();return null;}if(!g){g=document.createElement('div');g.id='paGate';document.body.appendChild(g);}g.removeAttribute('style');g.innerHTML='<div class="box">'+html+'</div>';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');return g;}
 let noteT=null;
 function notice(t,stay){
@@ -277,7 +285,8 @@ let asking=null;
 function askSignIn(msg){                                                 // resolves once the same person is signed in again
   if(asking)return asking;const before=cur&&cur.uid;
   return asking=new Promise(res=>{
-    const g=gate('<img src="/icon.svg" alt="" width="64" height="64"><h1>One More Strum</h1><p>'+esc(msg||'Sign in to pick up where you left off.')+'</p><form><label for="paE">Email</label><input id="paE" type="email" autocomplete="username" required><label for="paP">Password</label><input id="paP" type="password" autocomplete="current-password" required><label class="see"><input type="checkbox" id="paS"> Show my password</label><div class="bad" role="alert"></div><button id="paGo">Sign in</button><button type="button" class="link" id="paF">I forgot my password</button></form>');
+    const g=gate('<img src="/icon.svg" alt="" width="64" height="64"><h1>One More Strum</h1><p>'+esc(msg||'Sign in to pick up where you left off.')+'</p><form><label for="paE">Email</label><input id="paE" type="email" autocomplete="username" required><label for="paP">Password</label><input id="paP" type="password" autocomplete="current-password" required><label class="see"><input type="checkbox" id="paS"> Show my password</label><div class="bad" role="alert"></div><button id="paGo">Sign in</button><button type="button" class="link" id="paF">I forgot my password</button></form>'+(before?'':'<p class="new">New here? <button type="button" class="link" id="paJ">Ask to join</button></p>'));
+    if(!before)g.querySelector('#paJ').onclick=()=>join(E.value).then(ok=>{asking=null;if(ok)res();else askSignIn(msg).then(res);});
     const E=g.querySelector('#paE'),P=g.querySelector('#paP'),bad=g.querySelector('.bad'),go=g.querySelector('#paGo');(E.value?P:E).focus();
     g.querySelector('#paS').onchange=e=>{P.type=e.target.checked?'text':'password';};
     g.querySelector('form').onsubmit=async e=>{e.preventDefault();bad.textContent='';go.disabled=true;go.textContent='Signing in…';
@@ -285,6 +294,32 @@ function askSignIn(msg){                                                 // reso
       catch(x){bad.textContent=why(x);go.disabled=false;go.textContent='Sign in';P.focus();P.select();}};
     g.querySelector('#paF').onclick=async()=>{const m=E.value.trim();if(!/.@./.test(m)){bad.textContent='Type your email first, then press "I forgot my password" again.';E.focus();return;}
       try{await auth('recover?redirect_to='+enc(location.origin+'/'),{email:m});g.querySelector('p').textContent='If '+m+' has an account, an email with a link is on its way. Open the link on this device and choose a new password. It can take a few minutes, and it may land in the spam folder.';bad.textContent='';}catch(x){bad.textContent=why(x);}};
+  });
+}
+function join(email){                                                   // true once the request is in, false for "back"
+  return new Promise(res=>{
+    const g=gate('<h1>Ask to join</h1><p>This is a private guitar app. Fill this in, and the person who runs it can let you in.</p><form><label for="paN">Your name</label><input id="paN" type="text" autocomplete="name" maxlength="40" required><label for="paE">Email</label><input id="paE" type="email" autocomplete="username" required><label for="paP">Choose a password</label><input id="paP" type="password" autocomplete="new-password" minlength="8" required aria-describedby="paH"><p id="paH">At least 8 characters. Pick one you do not use anywhere else.</p><label class="see"><input type="checkbox" id="paS"> Show my password</label><div class="bad" role="alert"></div><button id="paGo">Ask to join</button><button type="button" class="link" id="paB">I already have an account</button></form>');
+    const N=g.querySelector('#paN'),E=g.querySelector('#paE'),P=g.querySelector('#paP'),bad=g.querySelector('.bad'),go=g.querySelector('#paGo');E.value=email||'';N.focus();
+    g.querySelector('#paS').onchange=e=>{P.type=e.target.checked?'text':'password';};
+    g.querySelector('#paB').onclick=()=>res(false);
+    g.querySelector('form').onsubmit=async e=>{e.preventDefault();bad.textContent='';if(!N.value.trim()){bad.textContent='Type your name, so they know who is asking.';N.focus();return;}
+      go.disabled=true;go.textContent='Sending…';
+      try{const x=await auth('signup',{email:E.value.trim(),password:P.value,data:{name:N.value.trim().slice(0,40)}});
+        if(!x.access_token){gate('<h1>Check your email</h1><p>Open the link we sent to '+esc(E.value.trim())+', then come back here and sign in.</p>');return;}
+        keepSession(x);res(true);}
+      catch(x){bad.textContent=/exists|already/i.test(x.code+x.message)?'That email already has an account. Press "I already have an account" to sign in.':/weak|password/i.test(x.code+x.message)?'That password is too easy to guess. Try a longer one.':/disabled/i.test(x.code+x.message)?'Nobody new can join at the moment. Ask the person who told you about this app.':x.status===429?'Too many tries in a row. Wait a few minutes, then try again.':x.status>=500?'I could not send your request just now. Please try again later.':why(x);go.disabled=false;go.textContent='Ask to join';}};
+  });
+}
+function waitForYes(){                                                  // resolves once the administrator has said yes, or somebody else has to sign in
+  return new Promise(res=>{
+    const no=me.status!=='waiting';
+    const g=gate('<h1>'+(no?'Not this time':'You are on the list')+'</h1><p>'+(no?'This account is not allowed to use One More Strum. If you think that is a mistake, ask the person who runs it.':'Thanks'+(me.name?', '+esc(me.name):'')+'. The person who runs One More Strum has to let you in. Tell them you have asked: the app does not send them a message.')+'</p><p>Signed in as '+esc(session().email)+'.</p><div class="bad" role="status"></div><button id="paR">Check again</button><button type="button" class="link" id="paO">Sign out</button>');
+    let t=null,done=false;const say=g.querySelector('.bad'),end=()=>{done=true;clearTimeout(t);res();};
+    const look=async by=>{clearTimeout(t);if(done)return;
+      try{const was=me.status;await getMe();if(done)return;if(me.status!==was){end();return;}if(by)say.textContent=no?'Nothing has changed yet.':'Not yet. This page also checks by itself.';}
+      catch(e){if(e.auth){end();return;}if(by)say.textContent='I cannot reach the app right now. Check your internet connection.';}
+      t=setTimeout(look,20000);};
+    g.querySelector('#paR').onclick=()=>look(true);g.querySelector('#paO').onclick=()=>{done=true;clearTimeout(t);signOut();};t=setTimeout(look,20000);
   });
 }
 function newPassword(){                                                  // arrived from a "forgot password" or invitation email
@@ -307,10 +342,36 @@ async function signOut(){
   localStorage.removeItem(SKEY);try{await caches.delete('pa-files');}catch(e){}
   leaving=true;location.href='/?pick=1';
 }
+async function countWaiting(){
+  try{const n=(await rows('strum_members?status=eq.waiting&select=user_id')).length;if(n)notice((n===1?'Somebody is':n+' people are')+' waiting to join. Press "switch" next to your name to answer.');}catch(e){}
+}
+let peopleBox=null;
+async function showPeople(open){                                         // the first screen, for the administrator only: who is asking, who can play
+  if(isApp||!me||!me.admin)return;
+  if(!peopleBox){peopleBox=document.createElement('section');peopleBox.id='paPeople';peopleBox.className='card';const m=document.querySelector('main');m.insertBefore(peopleBox,removedBox);}
+  let l;try{l=await rows('strum_members?order=asked_at&select=user_id,email,name,status,admin,asked_at');}catch(e){peopleBox.innerHTML='<strong>People</strong><p class="mute">I could not get the list just now.</p>';return;}
+  const of=s=>l.filter(p=>p.status===s),day=t=>new Date(t).toLocaleDateString(),
+    btn=(p,what,text,first)=>'<button type="button" class="btn'+(first?' primary':'')+'" data-who="'+esc(p.user_id)+'" data-what="'+what+'" aria-label="'+esc(text+': '+(p.name||p.email))+'">'+text+'</button>',
+    line=(p,b)=>'<div class="row who"><span class="nm"><b>'+esc(p.name||'(no name)')+'</b> '+esc(p.email)+'<span class="mute"> '+(p.admin?'you, the administrator':'asked '+day(p.asked_at))+'</span></span>'+b+'</div>',
+    w=of('waiting'),a=of('approved'),d=of('declined');
+  peopleBox.innerHTML='<strong>'+(w.length?(w.length===1?'1 person is':w.length+' people are')+' waiting to join':'People')+'</strong>'
+    +(w.length?'<p class="mute">Only let in people you know. The email is what they typed and has not been checked, so ask them first if you are not sure.</p>'+w.map(p=>line(p,btn(p,'approved','Let in',1)+btn(p,'declined','Say no'))).join(''):'<p class="mute">Nobody is waiting. To invite somebody, send them the address of this page and tell them to press "Ask to join".</p>')
+    +'<details data-k="a"><summary>Can play ('+a.length+')</summary>'+a.map(p=>line(p,p.admin?'':btn(p,'declined','Turn off'))).join('')+'<p class="mute">Turning somebody off locks them out but keeps their practice. You cannot see what anybody else has saved.</p></details>'
+    +(d.length?'<details data-k="d"><summary>Not allowed ('+d.length+')</summary>'+d.map(p=>line(p,btn(p,'approved','Let in')+btn(p,'delete','Delete'))).join('')+'</details>':'')+'<p class="err" role="alert"></p>';
+  (open||[]).forEach(k=>{const x=peopleBox.querySelector('[data-k='+k+']');if(x)x.open=true;});
+  peopleBox.onclick=async e=>{
+    const b=e.target.closest('[data-who]');if(!b)return;const p=l.find(x=>x.user_id===b.dataset.who),what=b.dataset.what;
+    if((what==='delete'||p.status==='approved')&&!b.dataset.sure){b.dataset.sure=1;b.textContent=what==='delete'?'Really delete?':'Really turn off?';b.classList.add('bad');return;}
+    b.disabled=true;
+    try{await req('/rest/v1/rpc/strum_decide',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({who:p.user_id,what})});await showPeople([...peopleBox.querySelectorAll('details[open]')].map(x=>x.dataset.k));}
+    catch(x){b.disabled=false;peopleBox.querySelector('.err').textContent=/saved practice/.test(x.message)?'This account has saved practice, so it is kept. It stays locked out.':'That did not work. Check your connection and try again.';}
+  };
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&peopleBox&&!peopleBox.querySelector('[data-sure]'))showPeople([...peopleBox.querySelectorAll('details[open]')].map(x=>x.dataset.k));});
 let removedBox=null;
 async function showRemoved(){                                            // the first screen: who is signed in, and players that can be brought back
   if(isApp)return;
-  if(!removedBox){removedBox=document.createElement('div');removedBox.id='paBar';document.querySelector('main').appendChild(removedBox);}
+  if(!removedBox){removedBox=document.createElement('div');removedBox.id='paBar';document.querySelector('main').appendChild(removedBox);showPeople();}
   let l=[];try{l=await rows('strum_players?deleted_at=not.is.null&order=deleted_at.desc&select=id,name,emoji,deleted_at');}catch(e){}
   removedBox.innerHTML='<p class="mute">Signed in as '+esc((session()||{}).email)+' <button type="button" class="btn" id="paOut">Sign out</button></p>'+(l.length?'<details><summary>Removed players ('+l.length+')</summary><p class="mute">They are hidden, not erased. Bring one back, or delete it for good to free up space.</p>'+l.map(p=>'<div class="row" style="margin:8px 0"><span>'+esc(p.emoji)+' '+esc(p.name)+' <span class="mute">removed '+new Date(p.deleted_at).toLocaleDateString()+'</span></span><button type="button" class="btn" data-back="'+esc(p.id)+'">Bring back</button><button type="button" class="btn" data-gone="'+esc(p.id)+'">Delete for good</button></div>').join('')+'</details>':'');
   removedBox.querySelector('#paOut').onclick=signOut;
@@ -336,6 +397,7 @@ window.PA_ONLINE={get boot(){return boot.progress;},bind(h){hooks=h;},exportFile
     try{
       if(!session())await askSignIn(msg);
       if(setPw){await newPassword();setPw=false;}
+      if((await getMe()).status!=='approved'){await waitForYes();gate('<p role="status">Getting your progress…</p>');continue;}
       await flushSlots();
       if(isApp){
         boot=await getRow(pid);if(!boot||boot.deleted_at){location.replace('/?pick=1');return;}
@@ -345,6 +407,6 @@ window.PA_ONLINE={get boot(){return boot.progress;},bind(h){hooks=h;},exportFile
     }catch(e){if(e.auth)continue;await tryAgain(e);gate('<p role="status">Getting your progress…</p>');}
   }
   const s=document.createElement('script');s.textContent=main.textContent;main.after(s);
-  gate(null);if(!isApp)showRemoved();
+  gate(null);if(!isApp)showRemoved();else if(me.admin)countWaiting();
 })();
 })();
