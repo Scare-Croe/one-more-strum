@@ -1,4 +1,5 @@
 {
   "supabaseUrl": "https://tiambnfoahqobmdktnmg.supabase.co",
-  "supabasePublishableKey": "sb_publishable_Q1h81GyRhu_toqQmE1loaA_5LUpPFPX"
+  "supabasePublishableKey": "sb_publishable_Q1h81GyRhu_toqQmE1loaA_5LUpPFPX",
+  "basePath": "/one-more-strum"
 }

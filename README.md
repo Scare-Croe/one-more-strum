@@ -105,6 +105,8 @@ Putting it online, once:
 1. Supabase: a new project just for this app. Run the migration, then the privacy check.
 2. Supabase, Authentication: turn off public sign-ups, add yourself as a user, and set the Site URL to the website's address (needed for the "forgot my password" email).
 3. Put the project's address and publishable key in `online/config.json`.
-4. Web host: connect this repo. Build command `node build.js`, output folder `dist`. It has to be at the root of its address, over https (the microphone needs it). The security rules are in `dist/_headers`, which Cloudflare Pages and Netlify both read.
+4. GitHub Pages: in this repo, Settings > Pages > Source: "GitHub Actions". After that every upload to `main` rebuilds the site by itself (`.github/workflows/website.yml`) at <https://scare-croe.github.io/one-more-strum/>. GitHub only does this for free when the repo is public. The code is then readable by anyone; players, progress and songs are not in it.
+
+Another host: build command `node build.js`, output folder `dist`, over https (the microphone needs it). `basePath` in `online/config.json` is the folder part of the address: "/one-more-strum" on GitHub Pages, "" when the site has an address of its own. Cloudflare Pages and Netlify also read the extra security rules in `dist/_headers`.
 
 Good to know: song files can be up to 50 MB each and 1 GB in total on the free plan, and a free Supabase project goes to sleep after about a week without use (wake it from the Supabase dashboard).

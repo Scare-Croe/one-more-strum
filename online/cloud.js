@@ -5,6 +5,7 @@
 (function(){
 'use strict';
 const URL0=PA_CLOUD.url.replace(/\/+$/,''),KEY=PA_CLOUD.key,BUCKET='strum-files',MAX=50*1024*1024;
+if(window.top!==window.self){document.body.textContent='Open One More Strum in its own tab.';return;}  // never run hidden inside somebody else's page
 const main=document.querySelector('script[data-pa-main]'),isApp=main.dataset.paMain==='app';
 const net=window.fetch.bind(window),beacon0=navigator.sendBeacon?navigator.sendBeacon.bind(navigator):null;
 const rid=()=>crypto.randomUUID?crypto.randomUUID():'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,12);

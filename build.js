@@ -1,11 +1,14 @@
 /* node build.js   makes the website version of One More Strum in dist/ from the same files the desktop version uses.
    The Supabase address and publishable key come from online/config.json (or PA_SUPABASE_URL / PA_SUPABASE_KEY).
+   basePath there is the folder part of the website's address: "/one-more-strum" on GitHub Pages, "" when the site has an address of its own (or PA_BASE).
    Nothing here needs installing. If a sentence listed in WORDS is changed in the app, the build stops and says which one. */
 const fs=require('fs'),path=require('path');
 const R=f=>path.join(__dirname,f),read=f=>fs.readFileSync(R(f),'utf8').replace(/\r\n/g,'\n');
 const stop=m=>{console.error('\nBuild stopped: '+m+'\n');process.exit(1);};
 const out=path.resolve(__dirname,(process.argv.find(a=>a.startsWith('--out='))||'--out=dist').slice(6));
 const cfg=JSON.parse(read('online/config.json')),url=(process.env.PA_SUPABASE_URL||cfg.supabaseUrl||'').trim().replace(/\/+$/,''),key=(process.env.PA_SUPABASE_KEY||cfg.supabasePublishableKey||'').trim();
+const base=(process.env.PA_BASE!==undefined?process.env.PA_BASE:cfg.basePath||'').trim().replace(/\/+$/,'');
+if(base&&!/^(\/[a-z0-9._-]+)+$/i.test(base))stop('basePath in online/config.json should look like /one-more-strum (or be empty).');
 
 /* the key ends up in the page, so it must be the public one */
 if(/YOUR-PROJECT/.test(url)||/PASTE-/.test(key)||!url||!key)stop('fill in online/config.json first: the project address and the publishable key from Supabase.');
@@ -46,6 +49,14 @@ const WORDS={
  ["I cannot reach the One More Strum server. Please close this window and open One More Strum again with its desktop icon.","I cannot reach your account right now. Check your internet connection, then <a href=\"/?pick=1\">try again</a>."]]};
 const LEFT=/data folder|removed-players|desktop icon|One More Strum server|on this computer only|open-folder'/;
 
+/* every link inside the site starts at the site's own folder. /api/... stays as it is: cloud.js answers those, they never leave the page */
+function rebase(t,name){
+  t=t.replace(/((?:location\.href=|location\.replace\(|location\.origin\+|AT_DIR=)'|(?:href|src)=\\?")\/(?=['"?]|app\?|vendor\/|icon|cloud\.js|manifest)/g,(m,a)=>a+base+'/');
+  const left=base&&t.split('\n').findIndex(l=>/(?<!,)['"]\/(['"?]|app\b|vendor\/|icon|cloud\.js|manifest)/.test(l.replace(/(split|join|indexOf|startsWith|endsWith|includes|lastIndexOf)\((['"])\/\2/g,'').replace(/\+'\/'\+/g,'')));
+  if(base&&left>=0)stop('in '+name+' line '+(left+1)+' has a link that would miss the website\'s folder: '+t.split('\n')[left].slice(0,200));
+  return t;
+}
+const csp=`default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob: ${url}; object-src 'none'; base-uri 'none'; form-action 'self'`;
 function page(file,kind,title){
   let t=read(file);
   for(const [a,b] of WORDS[file]){const n=t.split(a).length-1;if(n!==1)stop('in '+file+' I expected to find this once but found it '+n+' times. Update WORDS in build.js:\n  '+a);t=t.split(a).join(b);}
@@ -56,15 +67,16 @@ function page(file,kind,title){
   t=t.slice(0,i)+'<script type="text/plain" data-pa-main="'+kind+'">'+t.slice(i+8,j)+'</script>\n<script src="/cloud.js?v='+stamp+'"></script>'+t.slice(j+9);
   const b=t.match(/<body[^>]*>/);if(!b)stop('no body in '+file);
   t=t.replace(b[0],()=>b[0]+'<div id="paGate" style="position:fixed;inset:0;z-index:100000;background:Canvas;color:CanvasText;display:flex"><p style="margin:auto;font:18px system-ui">Opening One More Strum…</p></div>');
-  t=t.replace(/<meta charset="?utf-8"?>/i,m=>m+'<meta name="robots" content="noindex"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#2a1c16">');
-  return t.split('__APP_VERSION__').join(version);
+  t=t.replace(/<meta charset="?utf-8"?>/i,m=>m+'<meta http-equiv="Content-Security-Policy" content="'+csp+'"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#2a1c16">');
+  return rebase(t,file).split('__APP_VERSION__').join(version);
 }
 const version=JSON.parse(read('package.json')).version;
-const cloud='window.PA_CLOUD='+JSON.stringify({url,key})+';\n'+read('online/merge.js').replace(/\nif\(typeof module[^\n]*/,'')+read('online/cloud.js');
+const cloud='window.PA_CLOUD='+JSON.stringify({url,key})+';\n'+read('online/merge.js').replace(/\nif\(typeof module[^\n]*/,'')+rebase(read('online/cloud.js'),'online/cloud.js');
 const stamp=require('crypto').createHash('sha256').update(cloud).digest('hex').slice(0,10);
-const files={'index.html':page('picker.html','picker'),'app.html':page('playalong.html','app'),'cloud.js':cloud,'manifest.json':JSON.stringify({name:'One More Strum',short_name:'One More Strum',start_url:'/',display:'standalone',background_color:'#ecf1ef',theme_color:'#2a1c16',icons:[{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]}),'robots.txt':'User-agent: *\nDisallow: /\n',
+const files={'index.html':page('picker.html','picker'),'app.html':page('playalong.html','app'),'cloud.js':cloud,'manifest.json':JSON.stringify({name:'One More Strum',short_name:'One More Strum',start_url:base+'/',display:'standalone',background_color:'#ecf1ef',theme_color:'#2a1c16',icons:[{src:base+'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]}),'robots.txt':'User-agent: *\nDisallow: /\n',
+/* read by Cloudflare Pages and Netlify. GitHub Pages ignores it, which is why the main rules are also inside each page */
 '_headers':`/*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob: ${url}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: ${csp}; frame-ancestors 'none'
   Permissions-Policy: microphone=(self), camera=(), geolocation=()
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -80,4 +92,4 @@ fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 for(const [f,t] of Object.entries(files))fs.writeFileSync(path.join(out,f),t);
 fs.cpSync(R('icons'),out,{recursive:true});
 fs.cpSync(R('vendor'),path.join(out,'vendor'),{recursive:true});
-console.log('Built One More Strum '+version+' for '+url+' in '+out);
+console.log('Built One More Strum '+version+' for '+url+' at '+(base||'')+'/ in '+out);

@@ -58,13 +58,13 @@ function supabase(q,r){
   });
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.txt':'text/plain','.woff2':'font/woff2','.woff':'font/woff','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
-function site(dir){                                                       // like the real host: /app shows app.html, and _headers is obeyed
-  const rules=[];let cur;for(const l of fs.readFileSync(path.join(dir,'_headers'),'utf8').split('\n')){if(/^\S/.test(l))rules.push(cur={at:l.trim().replace(/\*$/,''),h:[]});else if(l.trim())cur.h.push(l.trim());}
+function site(dir,base){                                                  // like the real host: /app shows app.html. With a base it is GitHub Pages (its own folder, no _headers), without one _headers is obeyed
+  const rules=[];let cur;if(!base)for(const l of fs.readFileSync(path.join(dir,'_headers'),'utf8').split('\n')){if(/^\S/.test(l))rules.push(cur={at:l.trim().replace(/\*$/,''),h:[]});else if(l.trim())cur.h.push(l.trim());}
   return (q,r)=>{
-    const u=decodeURIComponent(new URL(q.url,'http://x').pathname);let f=path.join(dir,u==='/'?'index.html':u);if(!fs.existsSync(f)&&fs.existsSync(f+'.html'))f+='.html';
+    let u=decodeURIComponent(new URL(q.url,'http://x').pathname);if(base){if(u===base){r.writeHead(301,{location:base+'/'});return r.end();}if(!u.startsWith(base+'/')){r.statusCode=404;return r.end('not found');}u=u.slice(base.length);}let f=path.join(dir,u==='/'?'index.html':u);if(!fs.existsSync(f)&&fs.existsSync(f+'.html'))f+='.html';
     for(const s of rules)if(u.startsWith(s.at))for(const h of s.h){if(h[0]==='!')r.removeHeader(h.slice(1).trim());else{const i=h.indexOf(':');r.setHeader(h.slice(0,i),h.slice(i+1).trim());}}
     if(!f.startsWith(dir)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.statusCode=404;return r.end('not found');}
     r.setHeader('content-type',types[path.extname(f)]||'application/octet-stream');fs.createReadStream(f).pipe(r);
   };
 }
-module.exports={users,db,objects,access,refresh,ctl,grant,start:(dir,sitePort,apiPort)=>[http.createServer(site(dir)).listen(sitePort,'127.0.0.1'),http.createServer(supabase).listen(apiPort,'127.0.0.1')]};
+module.exports={users,db,objects,access,refresh,ctl,grant,start:(dir,sitePort,apiPort,base)=>[http.createServer(site(dir,base)).listen(sitePort,'127.0.0.1'),http.createServer(supabase).listen(apiPort,'127.0.0.1')]};

@@ -1,10 +1,11 @@
 /* node tests/online/online-test.js : builds the website, serves it with a pretend Supabase, and uses it in a real (headless) Chrome as
-   two devices of one person plus a second account. No internet and no real account needed. */
+   two devices of one person plus a second account. No internet and no real account needed.
+   It is tested in the folder GitHub Pages uses (basePath in online/config.json). PA_BASE= tests it at the root of an address instead. */
 const {spawn,execFileSync}=require('child_process'),fs=require('fs'),os=require('os'),path=require('path'),http=require('http'),M=require('./mock.js');
-const root=path.join(__dirname,'..','..'),dir=path.join(os.tmpdir(),'playalong-online'),SITE=8871,API=8872,DBG=8873,HOME='http://localhost:'+SITE;
+const root=path.join(__dirname,'..','..'),dir=path.join(os.tmpdir(),'playalong-online'),SITE=8871,API=8872,DBG=8873,BASE=process.env.PA_BASE!==undefined?process.env.PA_BASE:require('../../online/config.json').basePath||'',HOME='http://localhost:'+SITE+BASE;
 fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
 execFileSync(process.execPath,['build.js','--out='+path.join(dir,'dist')],{cwd:root,env:{...process.env,PA_SUPABASE_URL:'http://127.0.0.1:'+API,PA_SUPABASE_KEY:'sb_publishable_test'},stdio:'inherit'});
-const servers=M.start(path.join(dir,'dist'),SITE,API),{db,objects,ctl,users,access,refresh}=M;
+const servers=M.start(path.join(dir,'dist'),SITE,API,BASE),{db,objects,ctl,users,access,refresh}=M;
 const chrome=spawn(process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--remote-debugging-port='+DBG,'--user-data-dir='+path.join(dir,'prof'),'--no-first-run','--mute-audio','--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),bad=[];let n=0;
 const ok=(what,v,extra)=>{n++;if(v!==true)bad.push(what);console.log((v===true?'ok   ':'FAIL ')+what+(v===true?'':'  '+JSON.stringify(extra===undefined?v:extra)));};
@@ -51,7 +52,7 @@ const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',c=>b+=c)
   await one.ev(xp(40));ok('progress reaches the database',await until(()=>row('Sam').progress.xp===40));
   ok('nothing is left waiting in the browser',await one.until("!Object.keys(localStorage).some(k=>k.startsWith('pa-unsaved'))"));
   await one.go('/app?p='+sam);ok('a reload brings it back',await one.until(inApp+"&&store.get().xp===40"));
-  await one.ev(xp(5)+";location.href='/?pick=1'");ok('leaving the page at once still saves',await until(()=>row('Sam').progress.xp===45,9000),row('Sam').progress);
+  await one.ev(xp(5)+";location.href='"+BASE+"/?pick=1'");ok('leaving the page at once still saves',await until(()=>row('Sam').progress.xp===45,9000),row('Sam').progress);
   ok('the first screen shows it',await one.until("/45 XP/.test(document.body.innerText)&&/Signed in as a@test/.test(document.body.innerText)"));await one.shot('4-picker');
 
   /* a second device */
@@ -87,7 +88,7 @@ const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',c=>b+=c)
 
   /* the second account */
   const bob=await device();await bob.go('/');await bob.signIn('b@test.invalid','pretend-b');ok('another account sees none of these players',await bob.until("!document.getElementById('paGate')&&document.querySelectorAll('.player').length===0&&!document.getElementById('addBox').hidden"));
-  await bob.go('/app?p='+sam);ok('not even with the exact address',await bob.until("location.pathname==='/'&&document.querySelectorAll('.player').length===0"));
+  await bob.go('/app?p='+sam);ok('not even with the exact address',await bob.until("location.pathname==='"+BASE+"/'&&document.querySelectorAll('.player').length===0"));
 
   /* export, import */
   await one.downloads(dir);await one.ev("showTab('settings')");await sleep(500);await one.shot('6-settings');
