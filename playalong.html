@@ -202,7 +202,7 @@ body.perf .playMain #sheetPanel{max-height:clamp(240px,48vh,560px);font-size:20p
 .at-highlight *{fill:#0078ff;stroke:#0078ff}
 .fileBtn{display:inline-block}
 .dlgBack{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
-.dlg{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px 20px;max-width:460px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.dlg{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px 20px;max-width:460px;width:100%;max-height:100%;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .dlg h3{margin:0 0 8px}
 .dlg p{margin:6px 0}
 .moreOpt[hidden]{display:none!important}
@@ -269,13 +269,15 @@ body.wide #scoreWrap{max-height:clamp(150px,22vh,250px);margin:6px 0}
 .qOpt.right{background:var(--good);border-color:var(--good);color:var(--on)}
 .qOpt.wrong{background:var(--bad);border-color:var(--bad);color:var(--on)}
 .lvlTxt{font-size:12px;color:var(--mute);text-align:center;min-height:16px}
-.tourBack{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000}
-.tourCard{position:fixed;left:50%;top:50%;width:min(540px,calc(100% - 24px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.35);z-index:1002}
+.tourBack{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;touch-action:none}
+.tourCard{position:fixed;left:50%;top:50%;width:min(540px,calc(100% - 24px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.35);z-index:1002;display:flex;flex-direction:column;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+.tourText{overflow-y:auto;overscroll-behavior:contain;min-height:0}.tourCard>:not(.tourText){flex:none}
 .tourCard.center{transform:translate(-50%,-50%)}
 .tourCard h3{margin:0 0 6px}.tourCard p{margin:6px 0}
 .tourCard::before{content:'';position:absolute;width:16px;height:16px;background:var(--card);border-left:1px solid var(--line);border-top:1px solid var(--line);left:var(--ax,50%);top:-9px;margin-left:-8px;transform:rotate(45deg)}
 .tourCard.up::before{top:auto;bottom:-9px;transform:rotate(225deg)}
-.tourCard.center::before{display:none}
+.tourCard.center::before,.tourCard.dock::before{display:none}
+@media(max-width:620px),(max-height:500px){.tourCard{padding:12px 16px}}
 .tourHi{position:relative;z-index:1001;outline:3px solid var(--acc);outline-offset:3px;border-radius:8px}
 .pop{animation:popIn .55s ease-out;transform-box:fill-box;transform-origin:center}
 @keyframes popIn{from{transform:scale(2.6);opacity:0}to{transform:scale(1);opacity:1}}
@@ -7138,17 +7140,26 @@ function tourEnd(){
   const d=store.get();if(!d.tourDone){d.tourDone=true;store.set(d);}
   setTimeout(initMic,300);
 }
+/* Puts the box next to what it points at. If it does not fit there, the page moves up a little; if it still does not fit, the text inside
+   the box scrolls. The box and its buttons are always on the screen, whatever the size of the phone. */
 function tourPlace(){
   const c=document.getElementById('tourCard');if(!c||!tour.on)return;
-  const s=tour.list[tour.i],t=s.at&&document.querySelector(s.at);
-  if(!t||!t.getBoundingClientRect().width){c.className='tourCard center';c.style.left='';c.style.top='';return;}
-  const r=t.getBoundingClientRect(),vw=innerWidth,vh=innerHeight,w=Math.min(540,vw-24);
-  c.className='tourCard';c.style.transform='none';c.style.width=w+'px';
+  const s=tour.list[tour.i],t=s.at&&document.querySelector(s.at),vw=document.documentElement.clientWidth,vh=innerHeight,gap=16;
+  c.className='tourCard';c.style.left=c.style.top=c.style.transform=c.style.width=c.style.maxHeight='';
+  if(!t||!t.getBoundingClientRect().width){c.classList.add('center');return;}
+  const w=Math.min(540,vw-24);c.style.transform='none';c.style.width=w+'px';
+  const ch=c.offsetHeight;let r=t.getBoundingClientRect();
+  const below=()=>vh-8-r.bottom-gap,above=()=>r.top-gap-8;
+  if(ch>below()&&ch>above()&&r.top>12){window.scrollBy(0,r.top-12);r=t.getBoundingClientRect();}
   const left=Math.max(12,Math.min(vw-w-12,r.left+r.width/2-w/2));
   c.style.left=left+'px';c.style.setProperty('--ax',Math.max(24,Math.min(w-24,r.left+r.width/2-left))+'px');
-  const ch=c.offsetHeight;
-  if(r.bottom+16+ch<=vh-8){c.style.top=(r.bottom+16)+'px';}
-  else{c.classList.add('up');c.style.top=Math.max(8,r.top-16-ch)+'px';}
+  const down=ch<=below()||ch>above()&&below()>=above(),room=down?below():above();
+  if(room>=Math.min(ch,230)){
+    const h=Math.min(ch,room);c.style.maxHeight=h+'px';
+    if(down)c.style.top=(r.bottom+gap)+'px';else{c.classList.add('up');c.style.top=(r.top-gap-h)+'px';}
+  }else{                                                                // something tall on a small screen: sit at the bottom and leave its top in view
+    const h=Math.min(ch,Math.max(200,vh-r.top-110));c.classList.add('dock');c.style.maxHeight=h+'px';c.style.top=Math.max(8,vh-8-h)+'px';
+  }
 }
 function tourShow(){
   const s=tour.list[tour.i],last=tour.i===tour.list.length-1;
@@ -7159,7 +7170,7 @@ function tourShow(){
   let c=document.getElementById('tourCard');
   if(!c){c=document.createElement('div');c.id='tourCard';c.className='tourCard';c.setAttribute('role','dialog');c.setAttribute('aria-modal','true');c.setAttribute('aria-labelledby','tourT');document.body.appendChild(c);}
   const name=String(PROFILE.name||'').replace(/[<>&]/g,'');
-  c.innerHTML='<div class="mute" style="font-size:13px">Tour · '+(tour.i+1)+' of '+tour.list.length+'</div><h3 id="tourT">'+s.h.replace('{name}',name||'there')+'</h3>'+s.t+
+  c.innerHTML='<div class="mute" style="font-size:13px">Tour · '+(tour.i+1)+' of '+tour.list.length+'</div><h3 id="tourT">'+s.h.replace('{name}',name||'there')+'</h3><div class="tourText">'+s.t+'</div>'+
     '<div class="row" style="margin-top:12px">'+(tour.i>0?'<button data-tour="prev">← Back</button>':'')+'<button class="primary" data-tour="'+(last?'go':'next')+'" id="tourMain">'+(last?'Start Lesson 0 →':'Next →')+'</button><span style="flex:1"></span><button data-tour="skip" class="small">'+(last?'Close':'Skip the tour')+'</button></div>';
   tourPlace();document.getElementById('tourMain').focus({preventScroll:true});
   setTimeout(tourPlace,150);
@@ -7177,7 +7188,7 @@ document.addEventListener('click',e=>{
   else if(k==='skip'){tourEnd();showTab('lessons');}
   else if(k==='go'){tourEnd();showTab('lessons');openLesson('welcome');}
 });
-addEventListener('resize',()=>tourPlace());
+addEventListener('resize',()=>{if(tour.on){window.scrollTo(0,0);tourPlace();}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tour.on){tourEnd();showTab('lessons');}});
 
 /* ---- paste a text tab ---- */

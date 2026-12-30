@@ -49,6 +49,7 @@ The guided lessons listen to the player all the way through:
 
 ## Listening tests
 - `node tests/sound-test.js`: chord, string and tuning checks against a realistic pretend guitar (`tests/guitar-model.js`). Run it after any change to the listening code: plain sine tones hide the problems real strings cause.
+- `node tests/tour-test.js`: takes both tours on seven phone, tablet and computer screens and checks that every box stays on the screen.
 - `node tests/student/student.js <scenario>`: a virtual student in headless Chrome that clicks the real buttons and plays into the real microphone code. Scenarios: human1 to human8 (a clumsy person who follows the lessons strictly, always pressing the main button, and only improves by practice and by advice that names the real mistake; see `tests/student/human.js`; several minutes each, run at most four at once), fallsapart (what is offered after a bad run, and what Today brings back), connected (do the parts know about each other), players (removing a player), course, auto, tune, minute, groove, song, perform, first2 (the first evening), song1 (first song, left-handed), bad1 (messy playing and room noise), bad2 (a new guitar far out of tune), notes (first notes with every likely mistake), nring (talking in the room, plucking over a ringing string), strings (Check each string without a click), learnsong (a song file learned from start to finish), drill (make, play, change and reload a chord drill).
 
 ## Run it
